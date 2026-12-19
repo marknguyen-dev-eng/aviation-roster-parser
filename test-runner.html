@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>更表解析器單元測試</title>
+  <style>
+    body { font-family: ui-monospace, SFMono-Regular, monospace; padding: 20px; background: #0b1120; color: #f1f5f9; }
+    .pass { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>解析器自動化驗證結果</h1>
+  <pre id="out">執行中...</pre>
+  <script type="module">
+    import { parseRoster, buildPersonalSchedule, formatScheduleAsText } from './parser.js';
+    import { SAMPLE_ROSTER_DEMO } from './sample-data.js';
+
+    const logs = [];
+    let failed = 0;
+
+    function eq(actual, expected, msg = '') {
+      const a = JSON.stringify(actual);
+      const b = JSON.stringify(expected);
+      if (a !== b) throw new Error(`${msg} Expected ${b}, got ${a}`);
+    }
+
+    function ok(cond, msg = '') {
+      if (!cond) throw new Error(msg || 'Assertion failed');
+    }
+
+    function run(name, fn) {
+      try {
+        fn();
+        logs.push(`PASS  ${name}`);
+      } catch (e) {
+        failed += 1;
+        logs.push(`FAIL  ${name}\n      ${e.message}`);
+      }
+    }
+
+    const parsed = parseRoster(SAMPLE_ROSTER_DEMO);
+
+    run('範例日期與零未辨識行文', () => {
+      eq(parsed.rosterDate, '01/01/99', 'date');
+      eq(parsed.unrecognizedLines.length, 0, 'unrecognizedLines');
+      eq(parsed.totalSections, 12, 'totalSections');
+    });
+
+    run('10001 範例查詢：3班、Pax 595、75分鐘警示', () => {
+      const s = buildPersonalSchedule(parsed, '10001', 90);
+      eq(s.summary.shiftCount, 3, 'shiftCount');
+      eq(s.summary.totalPax, 595, 'totalPax');
+      eq(s.summary.otCount, 0, 'otCount');
+      eq(s.shifts.map((x) => [x.flight, x.onPost, x.position, x.pax, x.sectionIC]), [
+        ['XX101', '0815', '1 號位', 180, '10010'],
+        ['XX202', '1100', '2 號位', 220, '10010'],
+        ['XX303', '1215', '4 號位', 195, '10011'],
+      ]);
+      eq(s.shifts[2].gapMinutes, 75, 'gapMinutes');
+      ok(s.shifts[2].alerts.some((a) => a.label === '間隔僅 75 分鐘' && a.severity === 'warning'), '75m alert');
+    });
+
+    run('Pax 嚴格規則：XX505 只取 210 略過 ON POST 後 888', () => {
+      const xx505 = parsed.sections.find((sec) => sec.title === 'XX505');
+      eq(xx505.stdEtd, '0030');
+      eq(xx505.pax, 210);
+      eq(xx505.defaultOnPost, '2315');
+      const aa100 = parsed.sections.find((sec) => sec.title === 'AA100 CIC + GATE');
+      eq(aa100.timeType, 'ETD');
+      eq(aa100.stdEtd, '1045');
+      eq(aa100.pax, null);
+    });
+
+    run('容錯：10002OT / until CIC END / 10003(GB01)1600 hrs take over / 10005 OT', () => {
+      const s10002 = buildPersonalSchedule(parsed, '10002', 90);
+      eq(s10002.summary.shiftCount, 2);
+      eq(s10002.summary.otCount, 1);
+      eq(s10002.shifts[0].isUntilCicEnd, true);
+      eq(s10002.shifts[1].isOT, true);
+
+      const s10003 = buildPersonalSchedule(parsed, '10003', 90);
+      eq(s10003.shifts[0].flight, 'XXCIC');
+      eq(s10003.shifts[0].onPost, '1600');
+      eq(s10003.shifts[0].group, 'GB01');
+      eq(s10003.shifts[0].isTakeOver, true);
+
+      const s10005 = buildPersonalSchedule(parsed, '10005', 90);
+      eq(s10005.summary.otCount, 1);
+    });
+
+    run('跨午夜排序：10004 (0615 -> 2315 -> 0210 翌日凌晨)', () => {
+      const s10004 = buildPersonalSchedule(parsed, '10004', 90);
+      eq(s10004.shifts.map((x) => [x.flight, x.onPost, x.isNextDayOnPost]), [
+        ['BB 200/202/204 CIC', '0615', false],
+        ['XX505', '2315', false],
+        ['XX606', '0210', true],
+      ]);
+      eq(s10004.shifts[2].gapMinutes, 175);
+    });
+
+    run('多空格 I/C、GATE 不誤判 Pax、未辨識行文捕捉', () => {
+      const p = parseRoster(`02/01/99\n通知：今日有雨請帶雨衣\nXX999 STD: 1000 GATE 25\n0845 ON POST 999\nI/C   10013(GA03)\n1 10025 (GA02)\n2 10001OT\n無效雜訊行`);
+      eq(p.unrecognizedLines.length, 2);
+      eq(p.sections[0].pax, null);
+      eq(p.sections[0].defaultOnPost, '0845');
+      eq(p.sections[0].icStaffIds, ['10013']);
+      const s = buildPersonalSchedule(p, '10001', 90);
+      eq(s.shifts[0].sectionIC, '10013');
+      eq(s.shifts[0].isOT, true);
+    });
+
+    run('複製純文字格式驗證', () => {
+      const text = formatScheduleAsText(buildPersonalSchedule(parsed, '10001', 90));
+      ok(text.includes('01/01/99｜員工 10001 更表'));
+      ok(text.includes('跟機 3 班｜OT 0 次'));
+      ok(text.includes('間隔僅 75 分鐘'));
+    });
+
+    const summary = failed === 0 ? `ALL_PASSED (${logs.length}/${logs.length})` : `FAILED (${failed} failed)`;
+    document.getElementById('out').textContent = `${summary}\n\n${logs.join('\n')}`;
+    document.getElementById('out').className = failed === 0 ? 'pass' : 'fail';
+    document.title = summary;
+  </script>
+</body>
+</html>
