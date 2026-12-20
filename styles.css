@@ -1030,11 +1030,186 @@ textarea {
   margin-left: 3px;
 }
 
-/* 特殊標記列 */
+/* 卡片底部標記與同班成員展開列 */
+.card-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .tag-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+
+.crew-toggle-btn {
+  margin-left: auto;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.crew-toggle-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.crew-toggle-btn:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.crew-toggle-btn.is-expanded {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.crew-chevron {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.crew-toggle-btn.is-expanded .crew-chevron {
+  transform: rotate(180deg);
+}
+
+.crew-panel {
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.crew-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.crew-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.crew-row.is-self {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.crew-row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.crew-role {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.crew-role-ic {
+  background: var(--ic-bg);
+  border: 1px solid var(--ic-border);
+  color: var(--ic-text);
+}
+
+.crew-role-pos {
+  background: var(--pos-bg);
+  border: 1px solid var(--pos-border);
+  color: var(--pos-text);
+}
+
+.crew-role-general {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.crew-id {
+  font-size: 0.94rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.crew-self-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-text);
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.crew-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.crew-time-tag {
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--primary-soft);
+}
+
+.crew-row.is-self .crew-time-tag {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.meta-tag.crew-meta-tag {
+  padding: 2px 6px;
+  font-size: 0.74rem;
 }
 
 .meta-tag {
@@ -1312,6 +1487,11 @@ textarea {
 
   .shift-card-body {
     padding: 16px 18px;
+  }
+
+  .crew-list.is-multi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 }
 

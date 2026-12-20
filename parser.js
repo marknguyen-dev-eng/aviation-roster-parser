@@ -300,10 +300,24 @@ export function parseRoster(rawText) {
     });
   });
 
-  // 展平所有更次並回填同場 I/C 與區塊預設 ON POST
+  // 展平所有更次並回填同場 I/C、區塊預設 ON POST 與同班完整成員清單
   const allShifts = [];
   for (const section of sections) {
     const icDisplay = section.icStaffIds.length > 0 ? section.icStaffIds.join(' / ') : null;
+    const sectionCrew = section.entries.map((member) => ({
+      staffId: member.staffId,
+      position: member.position,
+      isIC: member.isIC,
+      group: member.group,
+      onPost: member.inlineTime || section.defaultOnPost || null,
+      onPostMode: member.isTakeOver ? 'take over' : 'ON POST',
+      hasInlineTime: Boolean(member.inlineTime),
+      isOT: member.isOT,
+      isTakeOver: member.isTakeOver,
+      isUntilCicEnd: member.isUntilCicEnd,
+      extraNote: member.extraNote,
+      lineNo: member.lineNo,
+    }));
 
     for (const entry of section.entries) {
       const onPost = entry.inlineTime || section.defaultOnPost || null;
@@ -338,6 +352,7 @@ export function parseRoster(rawText) {
         position: entry.position,
         isIC: entry.isIC,
         sectionIC: icDisplay,
+        sectionCrew,
         isOT: entry.isOT,
         isTakeOver: entry.isTakeOver,
         isUntilCicEnd: entry.isUntilCicEnd,

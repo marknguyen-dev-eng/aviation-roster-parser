@@ -30,6 +30,7 @@ const state = {
   currentSchedule: null,
   pickerOpen: false,
   inputCollapsed: false,
+  expandedCrewKeys: new Set(),
 };
 
 // DOM References
@@ -113,6 +114,9 @@ function addRecentStaffId(id) {
 
 function setStaffId(nextId, { recordRecent = false } = {}) {
   const clean = String(nextId || '').replace(/\s+/g, '');
+  if (clean !== state.staffId) {
+    state.expandedCrewKeys.clear();
+  }
   state.staffId = clean;
   els.staffIdInput.value = clean;
   safeSet(STORAGE_KEYS.staffId, clean);
@@ -214,6 +218,7 @@ function runParse({ notify = false, scrollOnMobile = false } = {}) {
     addRecentStaffId(state.staffId);
   }
 
+  state.expandedCrewKeys.clear();
   state.parsedRoster = parseRoster(state.rosterText);
   updateStaffControlsUI();
   renderRosterDate();
@@ -497,29 +502,75 @@ function createShiftCard(shift) {
 
   body.appendChild(telemetry);
 
-  // 4. 特殊標記與組別標籤
-  const hasTags = shift.group || shift.isOT || shift.isTakeOver || shift.isUntilCicEnd || shift.extraNote;
-  if (hasTags) {
-    const tagRow = document.createElement('div');
-    tagRow.className = 'tag-row';
+  // 4. 底部標記與同班成員展開列
+  const hasTags = Boolean(
+    shift.group || shift.isOT || shift.isTakeOver || shift.isUntilCicEnd || shift.extraNote
+  );
+  const crew = Array.isArray(shift.sectionCrew) ? shift.sectionCrew : [];
+  const hasCrew = crew.length > 0;
+  const crewKey = `${shift.flight}__${shift.lineNo}`;
+  const isCrewExpanded = hasCrew && state.expandedCrewKeys.has(crewKey);
 
-    if (shift.group) {
-      tagRow.appendChild(createMetaTag(shift.group, ''));
-    }
-    if (shift.isOT) {
-      tagRow.appendChild(createMetaTag('OT', 'meta-tag-ot'));
-    }
-    if (shift.isTakeOver) {
-      tagRow.appendChild(createMetaTag('take over', 'meta-tag-takeover'));
-    }
-    if (shift.isUntilCicEnd) {
-      tagRow.appendChild(createMetaTag('until CIC END', 'meta-tag-cic'));
-    }
-    if (shift.extraNote) {
-      tagRow.appendChild(createMetaTag(shift.extraNote, ''));
+  if (hasTags || hasCrew) {
+    const footerRow = document.createElement('div');
+    footerRow.className = 'card-footer-row';
+
+    if (hasTags) {
+      const tagRow = document.createElement('div');
+      tagRow.className = 'tag-row';
+
+      if (shift.group) {
+        tagRow.appendChild(createMetaTag(shift.group, ''));
+      }
+      if (shift.isOT) {
+        tagRow.appendChild(createMetaTag('OT', 'meta-tag-ot'));
+      }
+      if (shift.isTakeOver) {
+        tagRow.appendChild(createMetaTag('take over', 'meta-tag-takeover'));
+      }
+      if (shift.isUntilCicEnd) {
+        tagRow.appendChild(createMetaTag('until CIC END', 'meta-tag-cic'));
+      }
+      if (shift.extraNote) {
+        tagRow.appendChild(createMetaTag(shift.extraNote, ''));
+      }
+
+      footerRow.appendChild(tagRow);
     }
 
-    body.appendChild(tagRow);
+    if (hasCrew) {
+      const crewPanelId = `crew-panel-${shift.lineNo}`;
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = `crew-toggle-btn${isCrewExpanded ? ' is-expanded' : ''}`;
+      toggleBtn.setAttribute('aria-expanded', String(isCrewExpanded));
+      toggleBtn.setAttribute('aria-controls', crewPanelId);
+
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = `同班成員 (${crew.length})`;
+      toggleBtn.appendChild(labelSpan);
+      toggleBtn.appendChild(createChevronIcon());
+
+      const crewPanel = createCrewPanel(crewPanelId, crew, shift.staffId, isCrewExpanded);
+
+      toggleBtn.addEventListener('click', () => {
+        const nextOpen = crewPanel.hidden;
+        crewPanel.hidden = !nextOpen;
+        toggleBtn.classList.toggle('is-expanded', nextOpen);
+        toggleBtn.setAttribute('aria-expanded', String(nextOpen));
+        if (nextOpen) {
+          state.expandedCrewKeys.add(crewKey);
+        } else {
+          state.expandedCrewKeys.delete(crewKey);
+        }
+      });
+
+      footerRow.appendChild(toggleBtn);
+      body.appendChild(footerRow);
+      body.appendChild(crewPanel);
+    } else {
+      body.appendChild(footerRow);
+    }
   }
 
   // 5. 原始行文對照區（受開關控制）
@@ -575,6 +626,104 @@ function createMetaTag(text, extraClass) {
   tag.className = `meta-tag${extraClass ? ` ${extraClass}` : ''}`;
   tag.textContent = text;
   return tag;
+}
+
+function createChevronIcon() {
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('crew-chevron');
+
+  const path = document.createElementNS(svgNS, 'path');
+  path.setAttribute('d', 'm6 9 6 6 6-6');
+  svg.appendChild(path);
+  return svg;
+}
+
+function createCrewPanel(panelId, crew, currentStaffId, isExpanded) {
+  const panel = document.createElement('div');
+  panel.id = panelId;
+  panel.className = 'crew-panel';
+  panel.hidden = !isExpanded;
+
+  const list = document.createElement('ul');
+  list.className = `crew-list${crew.length >= 4 ? ' is-multi' : ''}`;
+
+  for (const member of crew) {
+    const isSelf = member.staffId === currentStaffId;
+    const item = document.createElement('li');
+    item.className = `crew-row${isSelf ? ' is-self' : ''}`;
+
+    const main = document.createElement('div');
+    main.className = 'crew-row-main';
+
+    const role = document.createElement('span');
+    if (member.isIC) {
+      role.className = 'crew-role crew-role-ic';
+      role.textContent = 'I/C';
+    } else if (member.position) {
+      role.className = 'crew-role crew-role-pos';
+      role.textContent = member.position;
+    } else {
+      role.className = 'crew-role crew-role-general';
+      role.textContent = '當值';
+    }
+    main.appendChild(role);
+
+    const idSpan = document.createElement('span');
+    idSpan.className = 'crew-id';
+    idSpan.textContent = member.staffId;
+    main.appendChild(idSpan);
+
+    if (isSelf) {
+      const selfBadge = document.createElement('span');
+      selfBadge.className = 'crew-self-badge';
+      selfBadge.textContent = '本人';
+      main.appendChild(selfBadge);
+    }
+
+    item.appendChild(main);
+
+    const meta = document.createElement('div');
+    meta.className = 'crew-row-meta';
+
+    if (member.hasInlineTime && member.onPost) {
+      const timeTag = document.createElement('span');
+      timeTag.className = 'crew-time-tag';
+      timeTag.textContent = formatTimeColon(member.onPost);
+      meta.appendChild(timeTag);
+    }
+    if (member.group) {
+      meta.appendChild(createMetaTag(member.group, 'crew-meta-tag'));
+    }
+    if (member.isOT) {
+      meta.appendChild(createMetaTag('OT', 'meta-tag-ot crew-meta-tag'));
+    }
+    if (member.isTakeOver) {
+      meta.appendChild(createMetaTag('take over', 'meta-tag-takeover crew-meta-tag'));
+    }
+    if (member.isUntilCicEnd) {
+      meta.appendChild(createMetaTag('until CIC END', 'meta-tag-cic crew-meta-tag'));
+    }
+    if (member.extraNote) {
+      meta.appendChild(createMetaTag(member.extraNote, 'crew-meta-tag'));
+    }
+
+    if (meta.childElementCount > 0) {
+      item.appendChild(meta);
+    }
+
+    list.appendChild(item);
+  }
+
+  panel.appendChild(list);
+  return panel;
 }
 
 function renderUnrecognizedLines() {
@@ -636,6 +785,7 @@ function clearRoster() {
   state.rosterText = '';
   state.parsedRoster = null;
   state.currentSchedule = null;
+  state.expandedCrewKeys.clear();
   safeSet(STORAGE_KEYS.rosterText, '');
   renderRosterDate();
   recomputeAndRenderSchedule();

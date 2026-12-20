@@ -110,6 +110,38 @@
       eq(s.shifts[0].isOT, true);
     });
 
+    run('同班成員清單：XX101 完整名單、XX404 OT 標記、XXCIC 分時段交接', () => {
+      const s10001 = buildPersonalSchedule(parsed, '10001', 90);
+      const xx101Crew = s10001.shifts[0].sectionCrew;
+      eq(xx101Crew.length, 4, 'xx101 crew count');
+      eq(
+        xx101Crew.map((m) => [m.position, m.staffId, m.group, m.isIC]),
+        [
+          ['I/C', '10010', 'GA02', true],
+          ['1 號位', '10001', 'GA02', false],
+          ['2 號位', '10018', 'GA02', false],
+          ['3 號位', '10019', 'GA02', false],
+        ],
+        'xx101 crew entries'
+      );
+
+      const s10002 = buildPersonalSchedule(parsed, '10002', 90);
+      const xx404Crew = s10002.shifts[1].sectionCrew;
+      eq(xx404Crew.filter((m) => m.isOT).map((m) => m.staffId), ['10002', '10005'], 'xx404 OT members');
+
+      const s10003 = buildPersonalSchedule(parsed, '10003', 90);
+      const cicCrew = s10003.shifts[0].sectionCrew;
+      eq(
+        cicCrew.map((m) => [m.staffId, m.onPost, m.hasInlineTime, m.isTakeOver]),
+        [
+          ['10017', '1000', true, false],
+          ['10003', '1600', true, true],
+          ['10016', '2130', true, true],
+        ],
+        'cic staggered crew'
+      );
+    });
+
     run('複製純文字格式驗證', () => {
       const text = formatScheduleAsText(buildPersonalSchedule(parsed, '10001', 90));
       ok(text.includes('01/01/99｜員工 10001 更表'));

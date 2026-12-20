@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aviation-roster-offline-v4';
+const CACHE_NAME = 'aviation-roster-offline-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
