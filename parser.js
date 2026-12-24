@@ -514,8 +514,8 @@ export function formatScheduleAsText(schedule) {
     lines.push(headerLine);
 
     const detailParts = [];
-    if (s.position) {
-      detailParts.push(`崗位：${s.position}`);
+    if (s.isIC) {
+      detailParts.push('崗位：I/C');
     }
     if (s.sectionIC) {
       detailParts.push(`I/C：${s.isIC ? `${s.sectionIC}（本人）` : s.sectionIC}`);

@@ -147,6 +147,7 @@
       ok(text.includes('01/01/99｜員工 10001 更表'));
       ok(text.includes('跟機 3 班｜OT 0 次'));
       ok(text.includes('間隔僅 75 分鐘'));
+      ok(!text.includes('號位'), 'should not include numbered position labels');
     });
 
     const summary = failed === 0 ? `ALL_PASSED (${logs.length}/${logs.length})` : `FAILED (${failed} failed)`;

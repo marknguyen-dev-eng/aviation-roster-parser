@@ -449,20 +449,13 @@ function createShiftCard(shift) {
   flightCode.className = 'flight-code';
   flightCode.textContent = shift.flight;
 
-  const roleBadge = document.createElement('span');
+  flightHeaderLine.appendChild(flightCode);
   if (shift.isIC) {
+    const roleBadge = document.createElement('span');
     roleBadge.className = 'role-badge role-badge-ic';
     roleBadge.textContent = 'I/C';
-  } else if (shift.position) {
-    roleBadge.className = 'role-badge role-badge-pos';
-    roleBadge.textContent = shift.position;
-  } else {
-    roleBadge.className = 'role-badge role-badge-general';
-    roleBadge.textContent = '當值';
+    flightHeaderLine.appendChild(roleBadge);
   }
-
-  flightHeaderLine.appendChild(flightCode);
-  flightHeaderLine.appendChild(roleBadge);
   flightBlock.appendChild(flightHeaderLine);
 
   mainRow.appendChild(timeBlock);
@@ -663,18 +656,12 @@ function createCrewPanel(panelId, crew, currentStaffId, isExpanded) {
     const main = document.createElement('div');
     main.className = 'crew-row-main';
 
-    const role = document.createElement('span');
     if (member.isIC) {
+      const role = document.createElement('span');
       role.className = 'crew-role crew-role-ic';
       role.textContent = 'I/C';
-    } else if (member.position) {
-      role.className = 'crew-role crew-role-pos';
-      role.textContent = member.position;
-    } else {
-      role.className = 'crew-role crew-role-general';
-      role.textContent = '當值';
+      main.appendChild(role);
     }
-    main.appendChild(role);
 
     const idSpan = document.createElement('span');
     idSpan.className = 'crew-id';
