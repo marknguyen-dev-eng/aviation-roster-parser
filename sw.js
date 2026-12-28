@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aviation-roster-offline-v7';
+const CACHE_NAME = 'aviation-roster-offline-v9';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
   );
 });
 
@@ -30,21 +30,39 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 網路優先 + 離線快取兜底：有網即時更新，停機坪離線也能秒開
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
+// 真・本機快取優先（Cache-First）：飛航模式與停機坪弱訊號 0.1 秒秒開；新版透過背景更新提示一鍵切換
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/test-runner.html')) return;
 
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response && response.status === 200) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(event.request, { ignoreSearch: true }).then((cached) => {
+        if (cached) {
+          return cached;
         }
-        return response;
+        return fetch(event.request)
+          .then((response) => {
+            if (response && response.status === 200) {
+              cache.put(event.request, response.clone());
+            }
+            return response;
+          })
+          .catch(() => {
+            if (event.request.mode === 'navigate') {
+              return cache.match('./index.html');
+            }
+            return Response.error();
+          });
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
+    )
   );
 });

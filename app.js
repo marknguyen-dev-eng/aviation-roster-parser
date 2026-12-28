@@ -38,6 +38,14 @@ const els = {
   infoBtn: document.getElementById('infoBtn'),
   infoPopover: document.getElementById('infoPopover'),
   closeInfoBtn: document.getElementById('closeInfoBtn'),
+  offlineReadyBadge: document.getElementById('offlineReadyBadge'),
+  offlineReadyText: document.getElementById('offlineReadyText'),
+  checkUpdateBtn: document.getElementById('checkUpdateBtn'),
+  offlineStatusPill: document.getElementById('offlineStatusPill'),
+  offlineStatusText: document.getElementById('offlineStatusText'),
+  updateBanner: document.getElementById('updateBanner'),
+  applyUpdateBtn: document.getElementById('applyUpdateBtn'),
+  dismissUpdateBtn: document.getElementById('dismissUpdateBtn'),
   rosterDateBadge: document.getElementById('rosterDateBadge'),
   rosterDateText: document.getElementById('rosterDateText'),
   themeToggleBtn: document.getElementById('themeToggleBtn'),
@@ -76,6 +84,9 @@ const els = {
 };
 
 let toastTimer = null;
+let swRegistration = null;
+let swWaitingWorker = null;
+let swRefreshing = false;
 
 function safeGet(key, fallback = null) {
   try {
@@ -105,7 +116,7 @@ function showToast(message) {
 }
 
 function addRecentStaffId(id) {
-  const clean = String(id || '').trim();
+  const clean = String(id || '').replace(/\s+/g, '').toUpperCase();
   if (!clean || clean.length < 4) return;
   const next = [clean, ...state.recentIds.filter((item) => item !== clean)].slice(0, MAX_RECENT_IDS);
   state.recentIds = next;
@@ -113,7 +124,7 @@ function addRecentStaffId(id) {
 }
 
 function setStaffId(nextId, { recordRecent = false } = {}) {
-  const clean = String(nextId || '').replace(/\s+/g, '');
+  const clean = String(nextId || '').replace(/\s+/g, '').toUpperCase();
   if (clean !== state.staffId) {
     state.expandedCrewKeys.clear();
   }
@@ -889,6 +900,22 @@ function bindEvents() {
 
   // 一鍵複製個人更表
   els.copyScheduleBtn.addEventListener('click', copyPersonalSchedule);
+
+  // 新版更新橫幅與手動檢查更新
+  els.applyUpdateBtn?.addEventListener('click', applyPendingUpdate);
+  els.dismissUpdateBtn?.addEventListener('click', () => {
+    if (els.updateBanner) els.updateBanner.hidden = true;
+  });
+  els.checkUpdateBtn?.addEventListener('click', checkForAppUpdate);
+
+  // 網路連線狀態與回前景自動背景檢查更新
+  window.addEventListener('online', updateOfflineStatusUI);
+  window.addEventListener('offline', updateOfflineStatusUI);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && navigator.onLine && swRegistration) {
+      swRegistration.update().catch(() => {});
+    }
+  });
 }
 
 function hydrateFromStorage() {
@@ -921,12 +948,131 @@ function hydrateFromStorage() {
   }
 }
 
+function updateOfflineStatusUI() {
+  const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const isControlled = Boolean('serviceWorker' in navigator && navigator.serviceWorker.controller);
+
+  if (els.offlineStatusText) {
+    if (isOfflineNow) {
+      els.offlineStatusText.textContent = '離線中';
+    } else if (isControlled) {
+      els.offlineStatusText.textContent = '離線就緒';
+    } else {
+      els.offlineStatusText.textContent = '本機';
+    }
+  }
+
+  if (els.offlineReadyText && els.offlineReadyBadge) {
+    els.offlineReadyBadge.classList.toggle('is-ready', isControlled || isOfflineNow);
+    if (isOfflineNow) {
+      els.offlineReadyText.textContent = '目前離線中（本機運作）';
+    } else if (isControlled) {
+      els.offlineReadyText.textContent = '已離線就緒（飛航模式可用）';
+    } else {
+      els.offlineReadyText.textContent = '首次快取準備中';
+    }
+  }
+}
+
+function showUpdateBanner(worker) {
+  swWaitingWorker = worker;
+  if (els.updateBanner) {
+    els.updateBanner.hidden = false;
+  }
+}
+
+function applyPendingUpdate() {
+  if (!swWaitingWorker) {
+    window.location.reload();
+    return;
+  }
+  if (els.applyUpdateBtn) {
+    els.applyUpdateBtn.disabled = true;
+    els.applyUpdateBtn.textContent = '更新中...';
+  }
+  swWaitingWorker.postMessage({ type: 'SKIP_WAITING' });
+}
+
+async function checkForAppUpdate() {
+  if (!navigator.onLine) {
+    showToast('目前離線，有網路時再檢查更新');
+    return;
+  }
+  if (!swRegistration) {
+    showToast('目前版本無需手動更新');
+    return;
+  }
+  if (swRegistration.waiting) {
+    showUpdateBanner(swRegistration.waiting);
+    toggleInfoPopover(false);
+    showToast('發現新版本，請點「立即更新」');
+    return;
+  }
+  try {
+    await swRegistration.update();
+    if (swRegistration.waiting) {
+      showUpdateBanner(swRegistration.waiting);
+      toggleInfoPopover(false);
+      showToast('發現新版本，請點「立即更新」');
+    } else if (swRegistration.installing) {
+      showToast('正在下載新版本...');
+    } else {
+      showToast('已是最新版本');
+    }
+  } catch {
+    showToast('暫時無法連線檢查更新');
+  }
+}
+
 function registerServiceWorker() {
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
+  updateOfflineStatusUI();
+  if (
+    !('serviceWorker' in navigator) ||
+    !(location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ) {
+    return;
+  }
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    updateOfflineStatusUI();
+    if (swWaitingWorker && !swRefreshing) {
+      swRefreshing = true;
+      window.location.reload();
+    }
+  });
+
+  navigator.serviceWorker
+    .register('./sw.js')
+    .then((reg) => {
+      swRegistration = reg;
+      updateOfflineStatusUI();
+
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        showUpdateBanner(reg.waiting);
+      }
+
+      reg.addEventListener('updatefound', () => {
+        const newWorker = reg.installing;
+        if (!newWorker) return;
+        newWorker.addEventListener('statechange', () => {
+          if (newWorker.state === 'installed') {
+            if (navigator.serviceWorker.controller) {
+              showUpdateBanner(newWorker);
+            } else {
+              updateOfflineStatusUI();
+            }
+          }
+        });
+      });
+
+      // 有網時背景靜音檢查一次新版，不阻塞本機快取秒開
+      if (navigator.onLine) {
+        reg.update().catch(() => {});
+      }
+    })
+    .catch(() => {
       // 忽略本地不支援或停用 SW 的情況
     });
-  }
 }
 
 bindEvents();

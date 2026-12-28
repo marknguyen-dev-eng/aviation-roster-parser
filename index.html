@@ -46,11 +46,26 @@
                 <button type="button" id="closeInfoBtn" class="popover-close" aria-label="關閉說明">✕</button>
               </div>
               <ul class="popover-list">
-                <li><strong>100% 本機離線</strong>：員工編號、更表原文與設定僅保存在瀏覽器 <code>localStorage</code>，不經任何伺服器。</li>
+                <li><strong>100% 本機離線</strong>：員工編號、更表原文與設定僅保存在手機 <code>localStorage</code>，不經任何伺服器。</li>
                 <li><strong>跨午夜排序</strong>：<code>00:00–05:59</code> 自動視為翌日凌晨，排於晚間航班之後。</li>
                 <li><strong>Pax 防誤判</strong>：僅擷取緊接於 <code>STD</code>／<code>ETD</code> 時間後的獨立 2–3 位數字，略過 <code>ON POST</code> 後附數字。</li>
                 <li><strong>轉場雷達</strong>：相鄰報到間隔少於 90 分鐘，或含 <code>OT</code>／<code>take over</code> 時自動提示。</li>
               </ul>
+              <div class="popover-divider"></div>
+              <div class="popover-section-title">安裝到手機主畫面（免費離線秒開）</div>
+              <ul class="popover-list popover-list-compact">
+                <li><strong>iPhone (Safari)</strong>：底部 <code>共享</code> → <code>加入主畫面</code> → <code>新增</code></li>
+                <li><strong>Android (Chrome)</strong>：右上角 <code>⋮</code> → <code>加到主畫面</code></li>
+              </ul>
+              <div class="popover-footer">
+                <span id="offlineReadyBadge" class="offline-ready-badge">
+                  <span class="offline-dot" aria-hidden="true"></span>
+                  <span id="offlineReadyText">正在準備離線快取</span>
+                </span>
+                <button type="button" id="checkUpdateBtn" class="text-action-btn popover-update-btn">
+                  檢查更新
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -65,9 +80,9 @@
             </svg>
             <span id="rosterDateText">—</span>
           </span>
-          <span class="offline-pill" title="本機離線運行">
+          <span id="offlineStatusPill" class="offline-pill" title="本機離線運行">
             <span class="offline-dot" aria-hidden="true"></span>
-            <span>離線</span>
+            <span id="offlineStatusText">離線就緒</span>
           </span>
           <button type="button" id="themeToggleBtn" class="icon-btn" aria-label="切換深淺色主題" title="切換深淺色主題">
             <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
@@ -81,6 +96,21 @@
         </div>
       </div>
     </header>
+
+    <!-- 新版本一鍵更新橫幅（僅在偵測到新版離線快取時顯示） -->
+    <div id="updateBanner" class="update-banner" role="status" aria-live="polite" hidden>
+      <div class="update-banner-inner">
+        <span class="update-banner-text">發現新版本，點一下即時套用</span>
+        <div class="update-banner-actions">
+          <button type="button" id="applyUpdateBtn" class="btn btn-primary btn-compact update-apply-btn">
+            立即更新
+          </button>
+          <button type="button" id="dismissUpdateBtn" class="popover-close update-dismiss-btn" aria-label="稍後更新">
+            ✕
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- 主工作區（手機單欄 / 桌面左右雙欄） -->
     <main class="workspace">
@@ -99,10 +129,11 @@
                 type="text"
                 id="staffIdInput"
                 class="text-input staff-input"
-                inputmode="numeric"
+                inputmode="text"
+                autocapitalize="characters"
                 autocomplete="off"
                 spellcheck="false"
-                placeholder="例如 10001"
+                placeholder="例如 10001 或 WL10002"
                 aria-label="我的員工編號"
               />
               <button

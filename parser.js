@@ -5,15 +5,16 @@
 
 const DATE_LINE_RE = /^(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4})$/;
 const BLOCK_ON_POST_RE = /^([01]\d|2[0-3])([0-5]\d)\s*(?:hrs?\s+)?ON\s+POST(?:\b.*)?$/i;
+const OFF_POST_LINE_RE = /^(?:,\s*)?([01]\d|2[0-3])([0-5]\d)\s*(?:hrs?\s+)?OFF\s+POST(?:\b.*)?$/i;
 const HEADER_WITH_STD_RE =
   /^(.*?)\b(STD|ETD)\s*:?\s*([01]\d|2[0-3])([0-5]\d)(?:\s+(\d{2,3})(?=\s|$))?(.*)$/i;
 const FLIGHT_HEADER_NO_STD_RE =
   /^[A-Z]{2}\s*\d{2,4}(?:\s*\/\s*\d{2,4})*(?:\s+(?:CIC|GATE|RAMP|ARR|DEP|MAIN|T[12]|BAY|\+|&|[A-Z0-9-]+))*$/i;
 const ZONE_HEADER_RE = /^(?:[A-Z]{2,4}\s*)?CIC(?:\s*[\+&/]\s*(?:GATE|RAMP|[A-Z0-9]+))*$/i;
 
-const STAFF_IC_RE = /^I\/?C\s+(\d{4,6})(.*)$/i;
-const STAFF_POS_RE = /^(\d{1,2})[.)]?\s+(\d{4,6})(.*)$/;
-const STAFF_DIRECT_RE = /^(\d{4,6})(.*)$/;
+const STAFF_IC_RE = /^I\/?C\s+((?:[A-Z]{1,3})?\d{4,6})(.*)$/i;
+const STAFF_POS_RE = /^(\d{1,2})[.)]?\s+((?:[A-Z]{1,3})?\d{4,6})(.*)$/i;
+const STAFF_DIRECT_RE = /^((?:[A-Z]{1,3})?\d{4,6})(.*)$/i;
 
 /**
  * 將 4 位時間字串（如 "0815"、"0210"）轉換為跨午夜邏輯分鐘數
@@ -79,7 +80,15 @@ function parseStaffRemainder(rest) {
   const isTakeOver = /\btake\s*over\b/i.test(work);
   const isUntilCicEnd = /\buntil\s+CIC\s+END\b/i.test(work);
 
-  // 4. 檢查行內報到時間（例如 0715 hrs on post / 1600 hrs take over / 0800 take over）
+  // 4. 先擷取行內 OFF POST（避免後續全局時間清理將 OFF POST 時間一併清走）
+  let offPostLabel = null;
+  const offPostMatch = work.match(/\b([01]\d|2[0-3])([0-5]\d)\s*(?:hrs?\s+)?off\s*post\b/i);
+  if (offPostMatch) {
+    offPostLabel = `${offPostMatch[1]}${offPostMatch[2]} OFF POST`;
+    work = work.replace(offPostMatch[0], ' ');
+  }
+
+  // 5. 檢查行內報到時間（例如 0715 hrs on post / 1600 hrs take over / 0800 take over）
   let inlineTime = null;
   const timeMatch = work.match(/\b([01]\d|2[0-3])([0-5]\d)\b(?:\s*hrs?)?/i);
   if (timeMatch) {
@@ -97,10 +106,16 @@ function parseStaffRemainder(rest) {
     .replace(/\bon\s*post\b/gi, ' ')
     .replace(/\bhrs?\b/gi, ' ')
     .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[\s,，、;:/-]+|[\s,，、;:/-]+$/g, '')
     .trim();
 
   if (extraNote === '-' || extraNote === '/' || extraNote === ':') {
     extraNote = '';
+  }
+
+  if (offPostLabel) {
+    extraNote = extraNote ? `${extraNote} / ${offPostLabel}` : offPostLabel;
   }
 
   return {
@@ -109,7 +124,7 @@ function parseStaffRemainder(rest) {
     isTakeOver,
     isUntilCicEnd,
     inlineTime,
-    hasTimeSignal: Boolean(inlineTime || hasOnPostKeyword || hasHrsKeyword || isTakeOver),
+    hasTimeSignal: Boolean(inlineTime || hasOnPostKeyword || hasHrsKeyword || isTakeOver || offPostLabel),
     extraNote,
   };
 }
@@ -140,13 +155,22 @@ function tryParseStaffLine(normalized, raw, lineNo, currentSection) {
   }
 
   if (!staffId) {
+    // 防止 4 位數航班標題（如 "XX1234 STD 2245" 或 "XX1234 CIC"）被 STAFF_DIRECT_RE 誤判為員工行
+    if (
+      HEADER_WITH_STD_RE.test(normalized) ||
+      FLIGHT_HEADER_NO_STD_RE.test(normalized) ||
+      ZONE_HEADER_RE.test(normalized)
+    ) {
+      return null;
+    }
+
     const directMatch = normalized.match(STAFF_DIRECT_RE);
     if (directMatch) {
       const candidateId = directMatch[1];
       const candidateRest = directMatch[2] || '';
       const parsedRest = parseStaffRemainder(candidateRest);
 
-      // 防止雜訊 4 位數字誤判為員工行：直接編號行須符合括號組別、OT、行內時間/關鍵字，或已處於區塊內且為 5–6 位編號
+      // 防止雜訊 4 位數字誤判為員工行：直接編號行須符合括號組別、OT、行內時間/關鍵字，或已處於區塊內且數字部分為 5–6 位編號
       const hasStrongSignal =
         Boolean(parsedRest.group) ||
         parsedRest.isOT ||
@@ -154,7 +178,9 @@ function tryParseStaffLine(normalized, raw, lineNo, currentSection) {
         parsedRest.isUntilCicEnd;
 
       const isBareValidStaffInSection =
-        Boolean(currentSection) && candidateId.length >= 5 && candidateRest.trim() === '';
+        Boolean(currentSection) &&
+        candidateId.replace(/^[A-Z]+/i, '').length >= 5 &&
+        candidateRest.trim() === '';
 
       if (hasStrongSignal || isBareValidStaffInSection) {
         roleType = 'STAFF';
@@ -171,7 +197,7 @@ function tryParseStaffLine(normalized, raw, lineNo, currentSection) {
   return {
     roleType,
     position,
-    staffId,
+    staffId: staffId.toUpperCase(),
     group: details.group,
     isIC: roleType === 'IC',
     isOT: details.isOT,
@@ -265,6 +291,20 @@ export function parseRoster(rawText) {
         currentSection.onPostRawLine = rawLine.trim();
       } else {
         unrecognizedLines.push({ lineNo, raw: rawLine.trim(), reason: '未歸屬航班區塊的 ON POST 行' });
+      }
+      return;
+    }
+
+    // 2.5 折行 OFF POST（例如上一行 "10006 (GA02) 2100 ON POST," 後接 "2300 OFF POST"）
+    const offPostMatch = normalized.match(OFF_POST_LINE_RE);
+    if (offPostMatch) {
+      if (currentSection && currentSection.entries.length > 0) {
+        const lastEntry = currentSection.entries[currentSection.entries.length - 1];
+        const offLabel = `${offPostMatch[1]}${offPostMatch[2]} OFF POST`;
+        lastEntry.extraNote = lastEntry.extraNote ? `${lastEntry.extraNote} / ${offLabel}` : offLabel;
+        lastEntry.rawLine = `${lastEntry.rawLine}\n${rawLine.trim()}`;
+      } else {
+        unrecognizedLines.push({ lineNo, raw: rawLine.trim(), reason: '未歸屬人員的 OFF POST 行' });
       }
       return;
     }
@@ -380,7 +420,7 @@ export function parseRoster(rawText) {
  * 依員工編號篩選、按跨午夜時間軸排序，並計算轉場雷達警示與統計摘要
  */
 export function buildPersonalSchedule(parsedRoster, staffId, gapThresholdMinutes = 90) {
-  const cleanId = String(staffId || '').trim();
+  const cleanId = String(staffId || '').replace(/\s+/g, '').toUpperCase();
   const threshold = Number.isFinite(Number(gapThresholdMinutes))
     ? Math.max(15, Math.min(360, Number(gapThresholdMinutes)))
     : 90;

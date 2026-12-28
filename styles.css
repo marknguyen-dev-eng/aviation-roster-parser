@@ -315,6 +315,8 @@ textarea {
   left: 12px;
   right: 12px;
   max-width: 380px;
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
   background: var(--surface-elevated);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -357,6 +359,93 @@ textarea {
   border-radius: 5px;
   background: var(--code-bg);
   color: var(--text);
+}
+
+.popover-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 12px 0 10px;
+}
+
+.popover-section-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.popover-list-compact {
+  gap: 5px;
+  font-size: 0.82rem;
+}
+
+.popover-footer {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.offline-ready-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.offline-ready-badge.is-ready {
+  color: var(--ok-text);
+}
+
+.popover-update-btn {
+  padding: 4px 8px;
+  min-height: 34px;
+  font-size: 0.82rem;
+  flex-shrink: 0;
+}
+
+/* 新版本一鍵更新橫幅 */
+.update-banner {
+  background: var(--primary-soft);
+  border-bottom: 1px solid var(--primary);
+}
+
+.update-banner-inner {
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.update-banner-text {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.update-apply-btn {
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+}
+
+.update-dismiss-btn {
+  color: var(--text-secondary);
 }
 
 /* 主工作區（Mobile-First 單欄） */
