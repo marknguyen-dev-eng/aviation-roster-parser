@@ -668,11 +668,8 @@ function createCrewPanel(panelId, crew, currentStaffId, isExpanded) {
     idSpan.textContent = member.staffId;
     main.appendChild(idSpan);
 
-    if (isSelf) {
-      const selfBadge = document.createElement('span');
-      selfBadge.className = 'crew-self-badge';
-      selfBadge.textContent = '本人';
-      main.appendChild(selfBadge);
+    if (member.group) {
+      main.appendChild(createMetaTag(member.group, 'crew-meta-tag'));
     }
 
     item.appendChild(main);
@@ -685,9 +682,6 @@ function createCrewPanel(panelId, crew, currentStaffId, isExpanded) {
       timeTag.className = 'crew-time-tag';
       timeTag.textContent = formatTimeColon(member.onPost);
       meta.appendChild(timeTag);
-    }
-    if (member.group) {
-      meta.appendChild(createMetaTag(member.group, 'crew-meta-tag'));
     }
     if (member.isOT) {
       meta.appendChild(createMetaTag('OT', 'meta-tag-ot crew-meta-tag'));
