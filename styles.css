@@ -1051,6 +1051,13 @@ textarea {
   word-break: break-word;
 }
 
+.role-badge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .role-badge {
   display: inline-flex;
   align-items: center;
@@ -1066,6 +1073,12 @@ textarea {
   background: var(--ic-bg);
   border: 1px solid var(--ic-border);
   color: var(--ic-text);
+}
+
+.role-badge-prefix {
+  background: var(--tag-cic-bg);
+  border: 1px solid var(--tag-cic-border);
+  color: var(--tag-cic-text);
 }
 
 .role-badge-pos {
@@ -1241,6 +1254,12 @@ textarea {
   background: var(--ic-bg);
   border: 1px solid var(--ic-border);
   color: var(--ic-text);
+}
+
+.crew-role-prefix {
+  background: var(--tag-cic-bg);
+  border: 1px solid var(--tag-cic-border);
+  color: var(--tag-cic-text);
 }
 
 .crew-role-pos {

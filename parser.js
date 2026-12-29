@@ -12,9 +12,21 @@ const FLIGHT_HEADER_NO_STD_RE =
   /^[A-Z]{2}\s*\d{2,4}(?:\s*\/\s*\d{2,4})*(?:\s+(?:CIC|GATE|RAMP|ARR|DEP|MAIN|T[12]|BAY|\+|&|[A-Z0-9-]+))*$/i;
 const ZONE_HEADER_RE = /^(?:[A-Z]{2,4}\s*)?CIC(?:\s*[\+&/]\s*(?:GATE|RAMP|[A-Z0-9]+))*$/i;
 
-const STAFF_IC_RE = /^I\/?C\s+((?:[A-Z]{1,3})?\d{4,6})(.*)$/i;
-const STAFF_POS_RE = /^(\d{1,2})[.)]?\s+((?:[A-Z]{1,3})?\d{4,6})(.*)$/i;
-const STAFF_DIRECT_RE = /^((?:[A-Z]{1,3})?\d{4,6})(.*)$/i;
+const STAFF_IC_RE = /^I\/?C\s+((?:[A-Z]{1,3}\s*)?\d{4,6})(.*)$/i;
+const STAFF_POS_RE = /^(\d{1,2})[.)]?\s+((?:[A-Z]{1,3}\s*)?\d{4,6})(.*)$/i;
+const STAFF_DIRECT_RE = /^((?:[A-Z]{1,3}\s*)?\d{4,6})(.*)$/i;
+
+function splitStaffToken(token) {
+  const clean = String(token || '').trim().toUpperCase();
+  const match = clean.match(/^([A-Z]{1,3})?\s*(\d{4,6})$/);
+  if (!match) {
+    return { staffPrefix: null, staffId: clean.replace(/\s+/g, '') };
+  }
+  return {
+    staffPrefix: match[1] || null,
+    staffId: match[2],
+  };
+}
 
 /**
  * 將 4 位時間字串（如 "0815"、"0210"）轉換為跨午夜邏輯分鐘數
@@ -179,7 +191,7 @@ function tryParseStaffLine(normalized, raw, lineNo, currentSection) {
 
       const isBareValidStaffInSection =
         Boolean(currentSection) &&
-        candidateId.replace(/^[A-Z]+/i, '').length >= 5 &&
+        splitStaffToken(candidateId).staffId.length >= 5 &&
         candidateRest.trim() === '';
 
       if (hasStrongSignal || isBareValidStaffInSection) {
@@ -193,11 +205,13 @@ function tryParseStaffLine(normalized, raw, lineNo, currentSection) {
 
   if (!staffId) return null;
 
+  const { staffPrefix, staffId: normalizedStaffId } = splitStaffToken(staffId);
   const details = parseStaffRemainder(rest);
   return {
     roleType,
     position,
-    staffId: staffId.toUpperCase(),
+    staffId: normalizedStaffId,
+    staffPrefix,
     group: details.group,
     isIC: roleType === 'IC',
     isOT: details.isOT,
@@ -346,6 +360,7 @@ export function parseRoster(rawText) {
     const icDisplay = section.icStaffIds.length > 0 ? section.icStaffIds.join(' / ') : null;
     const sectionCrew = section.entries.map((member) => ({
       staffId: member.staffId,
+      staffPrefix: member.staffPrefix,
       position: member.position,
       isIC: member.isIC,
       group: member.group,
@@ -365,6 +380,7 @@ export function parseRoster(rawText) {
       const stdEtdMinutes = toLogicalMinutes(section.stdEtd);
 
       const tags = [];
+      if (entry.staffPrefix) tags.push(entry.staffPrefix);
       if (entry.isOT) tags.push('OT');
       if (entry.isTakeOver) tags.push('take over');
       if (entry.isUntilCicEnd) tags.push('until CIC END');
@@ -378,6 +394,7 @@ export function parseRoster(rawText) {
 
       allShifts.push({
         staffId: entry.staffId,
+        staffPrefix: entry.staffPrefix,
         group: entry.group,
         flight: section.title,
         timeType: section.timeType,
@@ -420,7 +437,8 @@ export function parseRoster(rawText) {
  * 依員工編號篩選、按跨午夜時間軸排序，並計算轉場雷達警示與統計摘要
  */
 export function buildPersonalSchedule(parsedRoster, staffId, gapThresholdMinutes = 90) {
-  const cleanId = String(staffId || '').replace(/\s+/g, '').toUpperCase();
+  const rawClean = String(staffId || '').replace(/\s+/g, '').toUpperCase();
+  const cleanId = rawClean ? splitStaffToken(rawClean).staffId : '';
   const threshold = Number.isFinite(Number(gapThresholdMinutes))
     ? Math.max(15, Math.min(360, Number(gapThresholdMinutes)))
     : 90;

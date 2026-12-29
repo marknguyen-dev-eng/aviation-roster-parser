@@ -142,25 +142,33 @@
       );
     });
 
-    run('英文前綴員工編號、行內/折行 OFF POST 與 4 位數航班標題防誤判', () => {
+    run('WL 前綴歸併至原數字編號、行內/折行 OFF POST 與 4 位數航班防誤判', () => {
       const p = parseRoster(`03/01/99
-XX1234 STD: 2245 190
+XX1234 STD : 2245 190
 2130 ON POST
 I/C WL10010(GA01)
 1 WL10002(GA02)
 XX900 CIC
 10006 (GA02) 2100 ON POST,
 2300 OFF POST
-WL10002 (GA02) 1900 hrs on post 2100 hrs off post`);
+WL10002 (GA02) 1900 hrs on post 2100 hrs off post
+10002 (GA02) 2330 hrs on post`);
       eq(p.unrecognizedLines.length, 0, 'zero unrecognized');
-      eq(p.sections.map((s) => s.title), ['XX1234', 'XX900 CIC'], '4-digit flight header');
+      eq(p.sections.map((s) => s.title), ['XX1234', 'XX900 CIC'], '4-digit flight header with space before colon');
+      ok(p.staffIds.includes('10002') && !p.staffIds.includes('WL10002'), 'WL10002 merged into 10002');
 
-      const sWl = buildPersonalSchedule(p, 'wl10002', 90);
-      eq(sWl.summary.shiftCount, 2, 'case-insensitive WL10002');
-      eq(sWl.shifts[0].flight, 'XX900 CIC');
-      ok(sWl.shifts[0].extraNote.includes('2100 OFF POST'), 'inline off post');
-      eq(sWl.shifts[1].flight, 'XX1234');
-      eq(sWl.shifts[1].sectionIC, 'WL10010');
+      const sByNum = buildPersonalSchedule(p, '10002', 90);
+      eq(sByNum.summary.shiftCount, 3, 'numeric 10002 matches both WL10002 and plain 10002');
+      eq(sByNum.shifts.map((x) => [x.flight, x.staffPrefix]), [
+        ['XX900 CIC', 'WL'],
+        ['XX1234', 'WL'],
+        ['XX900 CIC', null],
+      ]);
+      ok(sByNum.shifts[0].extraNote.includes('2100 OFF POST'), 'inline off post');
+      eq(sByNum.shifts[1].sectionIC, '10010');
+
+      const sByWl = buildPersonalSchedule(p, 'wl10002', 90);
+      eq(sByWl.summary.shiftCount, 3, 'typing WL10002 also returns all 3 shifts');
 
       const s10006 = buildPersonalSchedule(p, '10006', 90);
       eq(s10006.shifts[0].onPost, '2100');

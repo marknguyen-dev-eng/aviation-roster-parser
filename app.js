@@ -461,11 +461,22 @@ function createShiftCard(shift) {
   flightCode.textContent = shift.flight;
 
   flightHeaderLine.appendChild(flightCode);
-  if (shift.isIC) {
-    const roleBadge = document.createElement('span');
-    roleBadge.className = 'role-badge role-badge-ic';
-    roleBadge.textContent = 'I/C';
-    flightHeaderLine.appendChild(roleBadge);
+  if (shift.isIC || shift.staffPrefix) {
+    const roleGroup = document.createElement('div');
+    roleGroup.className = 'role-badge-group';
+    if (shift.isIC) {
+      const icBadge = document.createElement('span');
+      icBadge.className = 'role-badge role-badge-ic';
+      icBadge.textContent = 'I/C';
+      roleGroup.appendChild(icBadge);
+    }
+    if (shift.staffPrefix) {
+      const prefixBadge = document.createElement('span');
+      prefixBadge.className = 'role-badge role-badge-prefix';
+      prefixBadge.textContent = shift.staffPrefix;
+      roleGroup.appendChild(prefixBadge);
+    }
+    flightHeaderLine.appendChild(roleGroup);
   }
   flightBlock.appendChild(flightHeaderLine);
 
@@ -672,6 +683,13 @@ function createCrewPanel(panelId, crew, currentStaffId, isExpanded) {
       role.className = 'crew-role crew-role-ic';
       role.textContent = 'I/C';
       main.appendChild(role);
+    }
+
+    if (member.staffPrefix) {
+      const prefixRole = document.createElement('span');
+      prefixRole.className = 'crew-role crew-role-prefix';
+      prefixRole.textContent = member.staffPrefix;
+      main.appendChild(prefixRole);
     }
 
     const idSpan = document.createElement('span');
